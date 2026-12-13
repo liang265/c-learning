@@ -756,3 +756,68 @@ x/6gx $rbp-0x20 执行 next 前：
 - 剩余小程序：字符串反转、猜数字、计算器、成绩统计、通讯录。
 - 仓库清理：`exp.c`、`pwn*.py`、`inspect*.sh`、`run.sh`、`try_canary.py`、`chal/` 未处理；`day1_prime/*`、`day1_primes/*` 的 CRLF 假改动仍在。
 - 建议加 `.gitignore`（忽略 `*.o`、无后缀可执行文件、`__pycache__`）。
+
+---
+
+## 第二十一章 · 堆与 bin（阶段 C 前半，2026-12-11 ~ 12-13）
+
+### 21.1 知识点表
+
+| 编号 | 知识点 | 一句话要点 | 易错点 |
+|---|---|---|---|
+| H01 | chunk 三段 | `prev_size`(8) + `size`(8) + 用户数据 | **`malloc` 返回块首 +0x10** |
+| H02 | size 怎么算 | `align16(申请字节 + 8)`，最小 `0x20` | 用户可用 = `size − 8`（prev_size 借自前一块数据区），不是 `size − 16` |
+| H03 | size 低 3 位 | `PREV_INUSE` / `IS_MMAPPED` / `NON_MAIN_ARENA` | 真实 size 恒为 16 的倍数；看到 `0x21` 就是 P=1 |
+| H04 | prev_size 是什么 | **长度**，不是地址；前一块块首 = 当前块首 − prev_size | 想成地址，合并就再也算不出来 |
+| H05 | tcache_perthread_struct | 堆上第一块（`0x290`）= `counts[64]` + `entries[64]`，下标 `(size−0x20)/0x10` | 它本身也占一个 chunk |
+| H06 | tcache 每档上限 | **7** 个（`mp_.tcache_count`） | 第 8 个进 fastbin |
+| H07 | double free 检测 | tcache 靠 `key` 字段，报 `free(): double free detected in tcache 2` 并 abort | fastbin 只查「连着两次同一个」 |
+| H08 | fd 是加密的 | safe-linking：内存值 = `真实指针 XOR (fd 字段地址 >> 12)` | 直接读会看到「残缺地址」，必须解密 |
+| H09 | bins 报的是用户指针 | `bins` 显示块首+0x10，`heap` 显示块首 | 两边差 `0x10`，对不上就是这里 |
+| H10 | **tcache 不清 P 位** | free 进 tcache **不**替后向邻居做合并准备 | 所以 tcache 里的块永不参与合并 |
+| H11 | **fastbin 清 P 位** | free 进 fastbin **会**清后向邻居 P 位、写 prev_size | 为整理时的合并留门 |
+| H12 | malloc_consolidate | 大申请（如 `0x1000`）触发，把 fastbin 全部清空 → unsorted → smallbin/largebin | **fastbin 是临时中转站** |
+
+### 21.2 三时刻实测对照（`~/lab/stageC/abr1`、`abr2`）
+
+场景：A、B、R 三块相邻，各 `malloc(0x30)` → size `0x40`；`free(A); free(B); hold();` 然后 `malloc(0x1000)` 再 `hold()`。
+
+**abr1（tcache 0x40 档先装 6 个，剩 1 个空位）**
+
+```
+观察点 1（第 22 行）：tcache 0x40 [7] 链头 = A(0x...92a0)
+                      fastbins 0x40: 0x...92d0   (= B)
+观察点 2（第 26 行）：fastbins empty
+                      smallbins 0x40: 0x...92d0  (= B)   ← 只有 B，没合并
+                      R 的 flag bits = 0x40 → P=0，R.prev_size = 0x40
+```
+
+**abr2（tcache 0x40 档一开始就满 7 个）**
+
+```
+观察点 1：fastbins 0x40: 0x...92d0(B) → 0x...9290(A)
+观察点 2：smallbins 0x80: 0x...9290   (= A 的块首)  ← A+B 合并成 0x80
+         R.prev_size = 0x80
+```
+
+**差别一句话**：A 进 tcache → 不碰 B 的 P 位 → B 整理时以为「前面还在用」→ 不合并；A 进 fastbin → 清了 B 的 P 位 → B 整理时看到「前面空了」→ 合并。
+
+### 21.3 五问判定（2026-12-13 上午，6/10）
+
+| 题 | 他的答案 | 判定 |
+|---|---|---|
+| 1 用户指针 vs 块首 | `0x2050` | ✅ |
+| 2 tcache 满后去向 | A tcache / B fastbin / R.P=1 | ✅ |
+| 3 能否合并 | 不能 ✅；「B 在 fastbin」❌ | ◐ 整理后 B 在 smallbin |
+| 4 R.P 与 prev_size | P=0 ✅；`0x2040` ❌ | ◐ 应为 `0x40` |
+| 5 合并后大小 | `0x4040` ❌ | ❌ 应为 `0x80` |
+
+三处订正：①fastbin 是中转站，别把「free 瞬间」当成「整理之后」②`prev_size` 是长度不是地址（**第二次错**，第 1 题他答对用户指针说明偏移会算，但 prev_size 记混）③tcache 与 fastbin 对 P 位态度相反。
+
+另：他把「观察点 2」的数据当成了「观察点 1」，因为 `b hold` 对两个 `hold()` 都命中，他没核对 gdb 打印的行号。**规矩：断点停下先看行号，再看内容。**
+
+### 21.4 待办
+
+- 阶段 C 验收：**闭卷**画 tcache / fastbin / unsorted 三张结构图，并写 `D:\code\c\notes\heap-basics.md`。
+- 下一步内容：unsorted bin 的取出规则、为什么 fastbin 要检查 size、top chunk 与外部碎片。
+- 欠账不变：通讯录程序、GitHub 2FA、CRLF 假改动、仓库里 `Project1.c/`、`day1_prime/.c` 改名 `main.c`、根目录 `.gitignore`。
