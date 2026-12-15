@@ -11,6 +11,7 @@ WIN 前面补了零，Python 报 leading zeros
 复习 + 继续打靶
 
 tcache 与 fastbin 对 P 位的态度相反：tcache 不清、fastbin 清。所以 tcache 里的块永不参与合并
+【2026-12-15 更正】上面这条说反了：free 进 tcache 和进 fastbin 都不清 P 位；P 位只在常规 free（进 unsorted）和 malloc_consolidate 整理时才清。
 fastbin 是临时中转站：malloc(0x1000) 触发 malloc_consolidate，fastbin 被清空，块经 unsorted 落进 smallbin
 prev_size 是长度不是地址：前一块块首 = 当前块首 − prev_size（0x2040 − 0x40 = 0x2000）
 断点停下先看行号：b hold 对两个 hold() 都命中，我今天把观察点 2 的数据当成了观察点 1

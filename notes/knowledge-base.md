@@ -775,7 +775,7 @@ x/6gx $rbp-0x20 执行 next 前：
 | H08 | fd 是加密的 | safe-linking：内存值 = `真实指针 XOR (fd 字段地址 >> 12)` | 直接读会看到「残缺地址」，必须解密 |
 | H09 | bins 报的是用户指针 | `bins` 显示块首+0x10，`heap` 显示块首 | 两边差 `0x10`，对不上就是这里 |
 | H10 | **tcache 不清 P 位** | free 进 tcache **不**替后向邻居做合并准备 | 所以 tcache 里的块永不参与合并 |
-| H11 | **fastbin 清 P 位** | free 进 fastbin **会**清后向邻居 P 位、写 prev_size | 为整理时的合并留门 |
+| H11 | **fastbin 也不清 P 位（2026-12-15 更正）** | free 进 fastbin **也不**清后向邻居 P 位、不写 prev_size；P 位在常规 free（进 unsorted）和 `malloc_consolidate` 整理时才清 | 早先写成「fastbin 清 P 位」是错的 |
 | H12 | malloc_consolidate | 大申请（如 `0x1000`）触发，把 fastbin 全部清空 → unsorted → smallbin/largebin | **fastbin 是临时中转站** |
 
 ### 21.2 三时刻实测对照（`~/lab/stageC/abr1`、`abr2`）
@@ -800,7 +800,7 @@ x/6gx $rbp-0x20 执行 next 前：
          R.prev_size = 0x80
 ```
 
-**差别一句话**：A 进 tcache → 不碰 B 的 P 位 → B 整理时以为「前面还在用」→ 不合并；A 进 fastbin → 清了 B 的 P 位 → B 整理时看到「前面空了」→ 合并。
+**差别一句话（2026-12-15 更正）**：free 进 tcache 和进 fastbin **都不清**后向邻居的 P 位。差别在整理时：`abr1` 里 A 在 tcache、B 在 fastbin，整理 B 时它自己 P 位=1（前面 A 被判在用）→ 不合并；`abr2` 里 A、B 都在 fastbin，整理按链表处理，先处理的块清掉后向 P 位，后处理的块就能向前合并 → A+B = 0x80。
 
 ### 21.3 五问判定（2026-12-13 上午，6/10）
 
@@ -812,11 +812,13 @@ x/6gx $rbp-0x20 执行 next 前：
 | 4 R.P 与 prev_size | P=0 ✅；`0x2040` ❌ | ◐ 应为 `0x40` |
 | 5 合并后大小 | `0x4040` ❌ | ❌ 应为 `0x80` |
 
-三处订正：①fastbin 是中转站，别把「free 瞬间」当成「整理之后」②`prev_size` 是长度不是地址（**第二次错**，第 1 题他答对用户指针说明偏移会算，但 prev_size 记混）③tcache 与 fastbin 对 P 位态度相反。
+三处订正：①fastbin 是中转站，别把「free 瞬间」当成「整理之后」②`prev_size` 是长度不是地址（**第二次错**，第 1 题他答对用户指针说明偏移会算，但 prev_size 记混）③free 进 tcache 与 fastbin 都不清 P 位（12-15 更正，原记「态度相反」是错的）。
 
 另：他把「观察点 2」的数据当成了「观察点 1」，因为 `b hold` 对两个 `hold()` 都命中，他没核对 gdb 打印的行号。**规矩：断点停下先看行号，再看内容。**
 
 ### 21.4 待办
+
+> 2026-12-15 更新：上表待办已推进——12-14 做了变式复测（见 `heap-basics.md` §5），12-15 判手绘三图（骨架全对，改三处）+ 口述 free 去向通过；`heap-basics.md` 由 AI 代笔整理，待学生闭卷复述。
 
 - 阶段 C 验收：**闭卷**画 tcache / fastbin / unsorted 三张结构图，并写 `D:\code\c\notes\heap-basics.md`。
 - 下一步内容：unsorted bin 的取出规则、为什么 fastbin 要检查 size、top chunk 与外部碎片。
