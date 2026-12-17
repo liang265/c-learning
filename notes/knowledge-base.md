@@ -823,3 +823,13 @@ x/6gx $rbp-0x20 执行 next 前：
 - 阶段 C 验收：**闭卷**画 tcache / fastbin / unsorted 三张结构图，并写 `D:\code\c\notes\heap-basics.md`。
 - 下一步内容：unsorted bin 的取出规则、为什么 fastbin 要检查 size、top chunk 与外部碎片。
 - 欠账不变：通讯录程序、GitHub 2FA、CRLF 假改动、仓库里 `Project1.c/`、`day1_prime/.c` 改名 `main.c`、根目录 `.gitignore`。
+
+### 21.5 06-tcache 实战（2026-12-17，阶段 D W1）
+
+- 自建题 `D:\code\c\pwn-lab\chals\06-tcache\chal.c`：菜单 add/free/edit/trigger/quit/show；free 不清空 `p[idx]`（UAF）；`callback` 是全局函数指针，`win()` 调 `system("/bin/sh")`。
+- 新知识点 **H12 safe-linking 实写**：fd 存在 chunk 首+0x10（用户指针位置），加密 `存 = 真值 ^ (fd字段地址 >> 12)`，解密同式；单独一块释放时 `真值=0`，所以 `show` 读出的就是 `块地址>>12`。
+- 新知识点 **H13 tcache_get 的 key 副作用**：glibc 取出块时写 `e->key = 0` 到 `e+8`；投毒目标不能选 `callback=0x404050`（虽 16 对齐，但 e+8=0x404058 正是 `stdout` 的 COPY 重定位，清零后 printf 崩）→ 取 `target=(callback-1)&~0xf=0x404040`，key 写到 `__dso_handle`，payload 偏移 +0x10 写 `win[:3]`。
+- 新知识点 **H14 COPY 重定位**：非 PIE 程序里 `stdout` 是 got 里的指针，被 memcpy 到 `.bss` 的副本 `0x404058`，所以可写。
+- 新知识点 **H1（补充）stdout 行缓冲**：`printf("size:")` 无换行被缓冲区攒着，pwntools `sendlineafter(b'size:')` 会卡死 → `setbuf(stdout,NULL)`。
+- 实测拿到 shell：`uid=1001(sunziyi)`（`printf 'id\nexit\n' | timeout 15 python3 06.py`）。
+- 复习/错点：writeup 自写把 0x404050 不能直接打的原因写成「不对齐/无关」（实为 e->key=0 清 stdout）；「踩坑记录」第 3、4 条不是真实发生的；safe-linking 写的 `chunk地址>>12` 应为 `fd字段地址>>12`（同页时结果相同）。
