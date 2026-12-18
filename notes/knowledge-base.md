@@ -833,3 +833,12 @@ x/6gx $rbp-0x20 执行 next 前：
 - 新知识点 **H1（补充）stdout 行缓冲**：`printf("size:")` 无换行被缓冲区攒着，pwntools `sendlineafter(b'size:')` 会卡死 → `setbuf(stdout,NULL)`。
 - 实测拿到 shell：`uid=1001(sunziyi)`（`printf 'id\nexit\n' | timeout 15 python3 06.py`）。
 - 复习/错点：writeup 自写把 0x404050 不能直接打的原因写成「不对齐/无关」（实为 e->key=0 清 stdout）；「踩坑记录」第 3、4 条不是真实发生的；safe-linking 写的 `chunk地址>>12` 应为 `fd字段地址>>12`（同页时结果相同）。
+
+### 21.6 07-uaf 实战（2026-12-17 晚 ~ 12-18，阶段 D W2）
+
+- 自建题 `D:\code\c\pwn-lab\chals\07-uaf\chal.c`：菜单 add（固定 malloc(0x20)）/free/edit/trigger/quit/show；free 不清 `p[idx]`、edit/show 不查释放状态 → UAF；全局 `callback` 默认指向 `hello`，`win()` 调 `system("/bin/sh")`。编译 `gcc -g -no-pie -fno-stack-protector -o chal chal.c`。
+- 新知识点 **H15 fastbin dup**：tcache 每档满 7 个后，free 进 fastbin；fastbin 只查链表头（fasttop）是否等于当前释放块，所以 `free(7); free(8); free(7)` 能绕过 —— 第 4 次就失败。连续 `free(7); free(7)` 第二次头还是 7 会被拦。
+- 新知识点 **H16 旧二进制**：改了 `chal.c` 没重新 `gcc`，`chal` 还是旧版本（菜单没 `content:`），脚本 `sendlineafter(b'content:')` 永远等不到 → 先 `ls -l chal chal.c` 看时间戳。
+- 新知识点 **H17 elf.symbols**：重编译后符号地址会漂移（06：callback 0x404048→0x404050、win 0x401210→0x401230），脚本用 `elf.symbols['callback']` / `elf.symbols['win']` 动态取，别硬编码。
+- 实测拿到 shell：`uid=1001(sunziyi)`（`python3 07.py` 后输 `id`）。
+- W2 硬产出：`pwn-lab/writeups/07-uaf.md` + `pwn-lab/writeups/bin-compare.md`（tcache/fastbin/unsorted 对比表）。
