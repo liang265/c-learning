@@ -842,3 +842,15 @@ x/6gx $rbp-0x20 执行 next 前：
 - 新知识点 **H17 elf.symbols**：重编译后符号地址会漂移（06：callback 0x404048→0x404050、win 0x401210→0x401230），脚本用 `elf.symbols['callback']` / `elf.symbols['win']` 动态取，别硬编码。
 - 实测拿到 shell：`uid=1001(sunziyi)`（`python3 07.py` 后输 `id`）。
 - W2 硬产出：`pwn-lab/writeups/07-uaf.md` + `pwn-lab/writeups/bin-compare.md`（tcache/fastbin/unsorted 对比表）。
+
+### 21.7 08-offbyone 实战（2026-12-18 ~ 12-20，阶段 D W3）
+
+- 自建题 `D:\code\c\pwn-lab\chals\08-offbyone\chal.c`：菜单 add(idx, hex size, `read(size+1)`)/free/edit(`read(sz[idx]+1)`)/show/trigger/quit；漏洞 = off-by-one + UAF（free 不清指针、edit/show 不检查）；`callback=0x404060`、`win=0x401256`、`stdout=0x404068`。
+- 新知识点 **H18 off-by-one / null byte overflow**：清下一块 `size` 最低字节 = 清 PREV_INUSE（P）位（`0x101 → 0x100`），glibc 认为前一块空闲；要 `free(B)` 真合并：先填满 tcache 0x100 档（7 个）、`B.prev_size=0x30`（前一块 chunk 总大小，不是 0x28/0x100）、`unlink_chunk` 检查通过。
+- 新知识点 **H19 unlink 检查与 House of Einherjar**：`unlink_chunk(p)` 检查 `fd->bk == p` 且 `bk->fd == p`（p 是 chunk 头）；把 A 的 fd、bk 都写成 A 头 `p[0]-0x10` 则两项都成立；合并 A+B（0x130）进 unsorted bin，悬垂 `p[0]` 前 16 字节变 `main_arena+96`（libc leak，验证用）。
+- 新知识点 **H20 0x2a0 偏移**：第一次 malloc 前 glibc 在 `heap_base+0x10` 建 `tcache_perthread_struct`（内容 0x280 + chunk 头 0x10 = 0x290），所以 A chunk 头 = `heap_base+0x2a0`、`p[0]=+0x2b0`；偏移用 gdb 量，不是源文件里的数。
+- 新知识点 **H1（补充）pwntools 与输入长度**：`u64(bytes)` 小端解包、`p64(n)` 打包；`.ljust(8, b'\x00')` 右补零到 8 字节；`show` 返回 `recvuntil(b'1 add\n')[:-6]`；`scanf("%x")` 要发 `hex(size)[2:].encode()`；`read(size+1)` 要发正好 `size+1` 字节。
+- 复习记录（2026-12-20，5 条）：几乎全忘（P 位、unlink 两条检查、heap_shift、`tcache_get` 的 `e->key=0`、size 0x17 不碰 stdout）→ 当场重讲 5 点。
+- W3 硬产出：`pwn-lab/chals/08-offbyone/chal.c` + `pwn-lab/solves/08.py` + `pwn-lab/writeups/08-offbyone.md`（AI 代笔整理）；在 WSL 验证拿到 shell `uid=1001(sunziyi)`。
+- 错点：nano Tab 补全打出 `heap.shift` → `NameError: name 'heap' is not defined`（应 `heap_shift`）；`free(p[i])` 应为 `free(i)`；def 缺冒号 / edit 缺 `data`。
+- 后面：周末横向日 Web（12-20 下午）。
