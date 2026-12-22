@@ -854,3 +854,37 @@ x/6gx $rbp-0x20 执行 next 前：
 - W3 硬产出：`pwn-lab/chals/08-offbyone/chal.c` + `pwn-lab/solves/08.py` + `pwn-lab/writeups/08-offbyone.md`（AI 代笔整理）；在 WSL 验证拿到 shell `uid=1001(sunziyi)`。
 - 错点：nano Tab 补全打出 `heap.shift` → `NameError: name 'heap' is not defined`（应 `heap_shift`）；`free(p[i])` 应为 `free(i)`；def 缺冒号 / edit 缺 `data`。
 - 后面：周末横向日 Web（12-20 下午）。
+
+## 第二十二章 · 逆向入门与 IDA（2026-12-21 ~ 12-22，阶段 D W5 提前）
+
+### 22.1 知识点（R01–R05）
+
+- **R01 IDA 基本操作**：先解压附件、确认文件类型（ELF 无后缀 / PE `.exe`），再 File→Open 用 IDA 打开可执行文件（不是 zip；zip 头 `50 4B 03 04`，打开会看到函数列表为空）；Functions 双击 `main`；双击被调函数（如 `main_0`）进入真正逻辑；**F5** 伪代码 / `IDA View-A` 汇编；双击全局变量看初始串；**Search → Text...（Alt+T）**或点击伪代码后 **Ctrl+F** 找字符串；**X** 看交叉引用；**N** 重命名；右键 **Set type** 改类型（`int op[3]`→`int op`；红字 `OVERLAPPED BYREF` 是重叠提示不是错）。
+- **R02 ASCII 与字符常量**：`'i'=105`、`'r'=114`、`'1'=49`、`'o'=111`、`'0'=48`；伪代码里 `if (flag[i]==105 || flag[i]==114) flag[i]=49;` 就是把 `i`/`r` 改成 `1`。
+- **R03 字符串比较 `strncmp`**：比较两串前 n 个字符，返回 0 表示前 n 个相等（`reverse_1` 用 `strncmp(Str1, Str2, strlen(Str2)) == 0` 判正确）。
+- **R04 迷宫/网格题**：25 字符串 = 5×5 地图；`5*y + x` 取格（`y` 行、`x` 列，0..4）；`'1'`=墙、`'0'`=路、`'*'`=起点、`'#'`=终点；按键 1/2 改 y（上下）、3/4 改 x（左右）；走过的按键序列即 flag。
+- **R05 `main` 外壳 / thunk**：`main` 只 `return main_0(argc, argv, envp);`，真正逻辑在被调函数里，要双击进去。
+
+### 22.2 四道 Reverse 简单题（CTF²，1 分/道）
+
+| 题 | 关键逻辑 | 结果 |
+|---|---|---|
+| `easyre`（12-21） | F5 伪代码 `if (a==b) printf("flag{...}")`，明文硬编码 | 完成（+1） |
+| `不一样的flag`（12-21 11:54） | 5×5 迷宫 `*11110100001010000101111#`，按键走出路径 | 完成（+1） |
+| `reverse_2`（12-22 16:16） | 全局 `flag` 串逐字符 `i/r→1`；`strcmp(flag, s2)==0`；原串 `{hacking_for_fun}` → `{hack1ng_fo1_fun}` | 完成（+1） |
+| `reverse_1`（12-22 16:23） | `main`→`main_0`：循环把 `Str2` 的 `o`(111) 改成 `0`(48)；`strncmp(Str1, Str2, strlen(Str2))==0` | 完成（+1） |
+
+另：`简单注册器.apk` 跳过（APK 是安卓 ZIP 包、含 dex，IDA 不能直接反编译，选 exe/ELF 题）。
+
+### 22.3 复习记录（12-22 开场，3 对 2 错/部分）
+
+1. easyre 靠 F5 反编译看明文 ✅
+2. 迷宫 5×5/5 含义：答「行数」❌（是每行 5 列）→ 重讲
+3. IDA 三键：F5/X/N，答「反编译，忘了」◐ → 重讲
+4. 06 target=`callback-0x10` 原因 ✅
+5. Web `%23`=`#`，两种 payload 都 Login Success ✅
+
+### 22.4 硬产出与待办
+
+- `D:\code\c\notes\ida-cheatsheet.md`：IDA 常用操作 10 条（2026-12-22，AI 代笔）。
+- 12-22 起学期内主线继续逆向小步巩固（再 2 道 Reverse 简单题，不看 writeup 讲清逻辑）；周末 12-26/27 按 9.3 进 Web 系统课专题①（网络底座 + HTTP/信息收集），Kali WSL 工具可提前装。
