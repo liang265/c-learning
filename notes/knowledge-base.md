@@ -888,3 +888,19 @@ x/6gx $rbp-0x20 执行 next 前：
 
 - `D:\code\c\notes\ida-cheatsheet.md`：IDA 常用操作 10 条（2026-12-22，AI 代笔）。
 - 12-22 起学期内主线继续逆向小步巩固（再 2 道 Reverse 简单题，不看 writeup 讲清逻辑）；周末 12-26/27 按 9.3 进 Web 系统课专题①（网络底座 + HTTP/信息收集），Kali WSL 工具可提前装。
+
+### 22.5 12-24 逆向：SimpleRev + helloword（APK）
+
+- **复习（12-24 19:34，2 对 2 半 1 错）**：
+  1. `xor` 逆推公式 ❌ 忘了 → 重讲 `a[0]=c[0]`，`a[i]=c[i]^c[i-1]`；
+  2. `global` 是 `.data` 里的指针变量（存 `aFKWOXZUPFVMDGH` 地址），33 字节在标签处 ◐；
+  3. IDA `db` 进制：`0Ah`=0x0a=10、`11h`=0x11=17、`6`=十进制 6=0x06，带 `h` 十六进制、不带十进制 ❌ 忘了 → 重讲；
+  4. `reverse_2` 的 `flag[i]==105||114 →49` 即 i/r→1 ✅；
+  5. `target=callback-0x10`：`tcache_get` 写 `e->key=0` 到 `target+8`，直接打 callback 会坏 `0x404058` 的 stdout，且 target 要 16 字节对齐，取 `0x404040` 清零落 `0x404048`（`__dso_handle`）◐。
+- **R06 前缀异或逆推**：`for(i=1;i<33;++i) __b[i]^=__b[i-1]` 原地变换；逆推 `a[0]=c[0]`，`a[i]=c[i]^c[i-1]`（异或自逆 `x^y^y=x`）。`xor` 题已过。
+- **R07 IDA db 与常量显示**：`0Ah`/`11h`/`1Fh` 带 `h` 是十六进制；`6` 不带 `h` 是十进制（=0x06）；普通字符按 ASCII；`'w&O.@'` 展开为 5 个字节；`dq offset aFKWOXZUPFVMDGH` 是指针（8 字节），双击标签才看到 33 字节数据。
+- **R08 SimpleRev（Key/text/公式）**：`key1="ADSFK"`、`src="NDCLS"`、`key3="kills"`、`v9[0]="hadow"`；`key = key1+src` 再 for 循环把大写字母(>64 且 <=90)改小写(+32) → `key="adsfkndcls"`；`text=join(key3,v9)="killshadow"`；输入非空格加密 `(v1-39-key[v3%v5]+97)%26+97`，`v3` 从 10 开始即 `key[0]`；空格只 `v2++` 不加密不推进 `v3`。逆推用 26 字母枚举：对每位 `x∈'a'..'z'` 代入公式，等于 `text[i]` 的即答案 → `efxkwxzti`，`flag{efxkwxzti}` 通过（20:18 +1）。
+- **R09 Android APK / jadx**：APK 是 zip（内含 `classes.dex`/资源）；IDA 不能直接反编译 dex；用 `jadx-gui` 打开 APK，展开 `源代码` → 应用包 `com.example.helloword` → `MainActivity`；`android.support.*` 是第三方库不用看。工具已装：`winget` 的 `Skylot.jadx` 1.5.7 + JRE 11，桌面 `jadx-gui.lnk`；Burp 桌面快捷方式也重建（`D:\BurpSuite\BurpSuite.exe`）。
+- **R10 helloword（Java compareTo）**：`MainActivity.onCreate` 第 17 行 `"flag{7631a988259a00816deda84afb29430a}".compareTo("xxxx...")`；Java `compareTo` ≈ C `strcmp`，返回 0 相等；flag 就是左边的字符串常量，20:31 +1。
+- **R11 Java 入门 3 点**：代码必须写在 `class 类名 {...}` 里（≈ 带方法的 struct）；`extends AppCompatActivity` 是继承安卓页面基类；字符串比较用 `.equals()`/`.compareTo()` 而不是 `==`（`s.equals("abc")` ≈ `strcmp(s,"abc")==0`）。
+- **12-24 待办**：复习 `xor` 逆推、IDA db 进制、`target=callback-0x10`；12-25 周五做 `Java逆向解密`（反向简单 1 分，768 人），有时间做 `新年快乐`（1434 人）；12-26/27 周末 Web 系统课专题①。
