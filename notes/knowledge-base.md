@@ -904,3 +904,36 @@ x/6gx $rbp-0x20 执行 next 前：
 - **R10 helloword（Java compareTo）**：`MainActivity.onCreate` 第 17 行 `"flag{7631a988259a00816deda84afb29430a}".compareTo("xxxx...")`；Java `compareTo` ≈ C `strcmp`，返回 0 相等；flag 就是左边的字符串常量，20:31 +1。
 - **R11 Java 入门 3 点**：代码必须写在 `class 类名 {...}` 里（≈ 带方法的 struct）；`extends AppCompatActivity` 是继承安卓页面基类；字符串比较用 `.equals()`/`.compareTo()` 而不是 `==`（`s.equals("abc")` ≈ `strcmp(s,"abc")==0`）。
 - **12-24 待办**：复习 `xor` 逆推、IDA db 进制、`target=callback-0x10`；12-25 周五做 `Java逆向解密`（反向简单 1 分，768 人），有时间做 `新年快乐`（1434 人）；12-26/27 周末 Web 系统课专题①。
+
+## 第二十三章 · Web 系统课专题①：网络底座 + HTTP/信息收集（2026-12-26，周末横向）
+
+### 23.1 知识点（W01–W06）
+
+- **W01 网络分层（TCP/IP 四层）**：应用层（HTTP/Web）→ 传输层（TCP，可靠送到）→ 网络层（IP，送到哪台机器）→ 链路层（网卡/Wi-Fi）；**端口**是操作系统给进程的编号（HTTP 默认 80 / HTTPS 默认 443）。
+- **W02 HTTP 请求结构**：请求行（方法 + 路径 + 版本，如 `GET /check.php?username=admin HTTP/1.1`）+ 请求头（`Host`、`Cookie`、`User-Agent`…）+ 空行 + 请求体；GET 参数放 URL 的 `?` 后（query string），POST 参数放请求体。
+- **W03 HTTP 响应结构**：状态行（`HTTP/1.1 200 OK`）+ 响应头（`Content-Type` 等）+ 空行 + 正文；常见状态码：200 成功、302 重定向、403 禁止、404 不存在、500 服务器错误。响应头会泄露信息：`Server: openresty`、`X-Powered-By: PHP/5.3.3`（版本线索）、错误页底部 `Apache/2.2.15 (CentOS) Server`。
+- **W04 HTTP/2 伪头**：HTTP/2 的请求行被拆成 `:method`、`:path`、`:scheme`、`:authority`（域名）四个伪头；F12「网络」里看请求详情时在「标头→常规/请求标头」里读。
+- **W05 信息收集三件套**：`robots.txt`（告诉爬虫哪些不能抓，可能泄露隐藏路径）、备份文件（`www.zip`/`.bak`/`.tar.gz`）、`/.git/HEAD`（Git 仓库泄露）；外加 Ctrl+U / F12 看 HTML 注释 `<!-- -->`。**是探测清单，不是必中漏洞；404 也是信息（排除路径）**。
+- **W06 PHP 源码片段**：`$cat = $_GET['cat'];`（取 URL 查询参数）、`echo $cat;`（输出）、`if($cat=='dog') echo '...';`（条件）；看到注释里就有判断条件 → 直接构造 `?cat=dog`。
+
+### 23.2 实操记录（12-26 21:24–22:12）
+
+- 靶机「一起来撸猫」（Havefun），实例 `7wqzjnskrujgpvcqjuppfrreqe.env.ctf2.wetolink.com`：
+  - F12 元素面板看到注释 PHP：`$cat=$_GET['cat']; echo $cat; if($cat=='dog'){ echo 'Syc{cat_cat_cat_cat}'; }`。
+  - 网络面板：第 1 条 `document` 是题目页面（其余 `windowDataMessage.js`/`btype.js`/`chrome.js` 来自 `chrome-extension://` 购物扩展噪音）；HTTP/2 伪头 `:method GET`、`:path /`；响应头 `Content-Type: text/html; charset=UTF-8`、`Server: openresty`、`X-Powered-By: PHP/5.3.3`。
+  - 地址栏加 `?cat=dog` → 输出 `CTF2{9c10dbb5-4f8e-4098-a63e-c234174e112a}` ✅。
+  - `/robots.txt` → 404（页面底部 `Apache/2.2.15 (CentOS) Server`）；`/.git/HEAD` → 404。
+- 浏览器 F12 打开方式：元素面板看 HTML；网络面板点请求→标头看请求/响应头；普通 Chrome 会混入扩展脚本，可忽略 `chrome-extension://`。
+
+### 23.3 复习记录（12-26 开场，3 对 2 半/错）
+
+1. xor 逆推：答「再次异或」✅（完整公式 `a[0]=c[0]`, `a[i]=c[i]^c[i-1]`）
+2. `0Ah`/`11h`/`6` → 10/17/6 ✅
+3. `target=callback-0x10`：◐（方向对但未指出 stdout 指针/对齐）
+4. SimpleRev 公式：❌ 忘了 → 重讲
+5. `order by 4` 报错 → 3 列：◐（「没有第四列」意思对，补全「按第 N 列排序」）
+
+### 23.4 待办
+
+- 12-27 周日：专题①实战——选 1 道没做过的 Web 简单 1 分题，独立走「看源码/抓包 → 找线索 → 构造请求」；验收闭卷讲清 TCP/IP 四层、HTTP 请求/响应结构、信息收集三件套 + 独立解 1 道。
+- 下周主线回到逆向巩固（`Java逆向解密` 等）；周末空余可装 Kali WSL 工具（curl/ffuf/nmap/file/strings/binwalk/tshark）。
