@@ -964,3 +964,31 @@ x/6gx $rbp-0x20 执行 next 前：
 ### 24.4 待办
 
 - 12-28 周一起回主线逆向（`Java逆向解密` 等 1 分题）；复习 W07–W10；周末空余装 Kali WSL 工具。
+
+## 第二十五章 · 逆向主线：UPX 脱壳 + x86-64 调用约定与栈帧（2026-12-31）
+
+### 25.1 知识点（W11–W14）
+
+- **W11 UPX 压缩壳与脱壳**：`file 新年快乐.exe` → `PE32 executable (console) Intel 80386, ... UPX compressed, 3 sections`；UPX（Ultimate Packer for eXecutables，开源可执行文件压缩壳）把原程序压一层，入口是解压 stub（`pusha`、算偏移、`jmp`），所以 IDA 里只有 `start`/`sub_40D1DF`/`TlsCallback_0` 没有 `main`，32 位程序的 F5 在 IDA Free 里会弹「not available in the free version」。装 `upx-ucl`（`sudo apt update` 后 `sudo apt install upx-ucl`），`upx -d 新年快乐.exe -o happynewyear.exe` 脱壳后再用 IDA 打开。
+- **W12 x86-64 调用约定**：Linux x86-64 前 6 个整型参数 `rdi, rsi, rdx, rcx, r8, r9`（第 7 个起上栈），返回值 `rax`；Windows x64 前 4 个 `rcx, rdx, r8, r9` + 32 字节影子空间（shadow space）；`call` 前 `rsp` 16 字节对齐（`sub rsp, 8`）。例 `int add(int a,int b,int c)` → `mov eax, edi; add eax, esi; add eax, edx; ret`。
+- **W13 栈帧与 32 位 cdecl**：`call f` 把返回地址压栈再跳，`ret` 弹出返回地址；`push rbp/rbp` 式入口 `push ebp; mov ebp,esp; sub esp,N`，`leave = mov esp,ebp; pop ebp`。32 位 x86 用 cdecl：参数从右往左压栈，调用者清栈（`add esp,8`）；参数 `a` 在 `[ebp+8]`、`b` 在 `[ebp+0Ch]`、局部变量在 `[ebp-4]` 起，栈从高地址向低地址生长，所以先压的 `b` 在更高地址。IDA 名称：`arg_0`=`[ebp+8]`、`arg_4`=`[ebp+0Ch]`、`var_4`=`[ebp-4]`；伪代码 `__fastcall` 是 IDA 自动注释。
+- **W14 IDA 认参数实操（`06-tcache/chal`）**：`objdump -d --disassemble=main chal`：`strcpy(p[idx], buf)` 前 `lea -0xa0(%rbp,%rax,8),%rax`（p[idx]）→ `mov %rax,%rdi`；`lea -0x1a0(%rbp),%rdx`（&buf）→ `mov %rdx,%rsi`；`call strcpy@plt`。`scanf("%d", &op)`（op 在 `[rbp-0x14]`）：`lea -0x14(%rbp),%rax` → `mov %rax,%rsi`；`lea "%d"` → `mov %rax,%rdi`；`mov $0,%eax`；`call __isoc99_scanf@plt`。`cltq` = 32 位 eax 符号扩展到 64 位 rax（L2）。
+
+### 25.2 实操记录（12-31）
+
+- 作业「新年快乐」：`file` 判定 UPX 壳；`sudo apt install upx-ucl` 先报 `Unable to locate package`（更新 apt 源后装上）；`upx -d` 脱壳；IDA 打开 `happynewyear.exe`，`_main` 是 MinGW 运行时初始化、要找 `main`；`main` 中把 `"HappyNewYear!"` 复制到栈上、`scanf("%s", Str1)`、`strncmp(Str1, Str2, MaxCount)` 比对 → 提交 `HappyNewYear!` 通过（12-31 14:14，+1，Reverse 9/533，总 26/3228）。
+- 之前 12-29 的 `Java逆向解密`：jadx 得 `(c + ord('@')) ^ 32` 与 KEY 18 个数；反推 `(key[i] ^ 32) - 64`，得 `This_is_the_flag_!`，通过。
+- 额外问答（想学清单）：本地大模型硬件（7B 4-bit 约 4–5 GB、14B 约 8–9 GB、16 GB 内存偏吃力；Ollama/LM Studio 可试小模型）；本地模型服务也是 HTTP 服务（端口/鉴权/prompt 注入/RAG 数据安全）→ 阶段 F。
+
+### 25.3 复习记录（12-31 14:48，1 对 4 半对）
+
+1. UPX 是什么、`file` 显示什么、怎么脱壳：✅ 压缩壳、`UPX compressed`、`upx -d`。
+2. 脱壳后函数变多、之前为何反编译不了：◐ 补全 `_main` 是 MinGW 运行时初始化（`_do_global_ctors`），题目逻辑在 `main`，原程序被壳包着 + 32 位。
+3. Java 反推公式：◐ 忘了 `-64`，应为 `(key[i] ^ 32) - 64`（`ord('@')`=64）。
+4. 字符型注入 `#` 要注意：◐ 补全 `#` 是 URL 片段、不发送，要写 `%23`；`order by 3` 不报错、`4` 报错 → 3 列。
+5. handler 为什么绕过 WAF：◐ 补全黑名单正则 `select|update|delete|drop|insert|where|\.` 不含 `handler/open/read/next`，且 handler 直接走存储引擎；`;` 堆叠前提是后端用多语句执行接口（如 `mysqli_multi_query`）。
+
+### 25.4 卡点与待办
+
+- 卡点：IDA Free 对 32 位+UPX 程序无法 F5；`upx-ucl` 源未更新；脱壳后 `_main` 与 `main` 混淆；32 位参数在栈不在寄存器；cdecl 压栈顺序记混（`b` 在 `[ebp+0Ch]`）。
+- 待办：01-01 元旦休息只复习；01-02~01-03 Web 系统课专题② SQL 注入（UNION/报错/盲注概念）；01-04~01-08 反汇编控制流模式 + IDA 动态调试 + 常见算法特征。
